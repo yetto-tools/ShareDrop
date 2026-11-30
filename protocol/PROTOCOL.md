@@ -41,5 +41,5 @@ Por cada archivo: `FILE_START {name,size}`, N × `DATA` (binario, ≤ 512 KiB), 
 Al final C→S `DONE`, S→C `DONE`. Cualquier fallo: `ERROR {message}`.
 
 ## Limitaciones conocidas
-- El modo `pin` (solo para clientes que no envían `qr: true`) es vulnerable a fuerza bruta offline por quien capture el handshake; el modo `qr` no, porque el token tiene 128 bits y no viaja por la red. Un cliente puede omitir `qr` para forzar `pin`, pero entonces el atacante solo tiene un intento en línea por cada código mostrado. Se retirará `pin` cuando la app Android entienda `qr`.
+- El modo `pin` (solo para clientes que no envían `qr: true`) es vulnerable a fuerza bruta offline por quien capture el handshake; el modo `qr` no, porque el token tiene 128 bits y no viaja por la red. Un cliente puede omitir `qr` para forzar `pin`, pero entonces el atacante solo tiene un intento en línea por cada código mostrado. La app Android ya envía `qr: true` y escanea el QR; `pin` queda para cuando el teléfono es quien muestra el código.
 - Quien se empareja desde un teléfono escanea el QR del escritorio. El escritorio no escanea: si es él quien inicia, pega el token que muestra el teléfono.

@@ -12,8 +12,34 @@ Compartir archivos en ambos sentidos entre un celular Android y una laptop (Wind
 
 ## Estado: Fase 1 (núcleo por TCP)
 Funciona por cualquier medio con conectividad IP: misma Wi-Fi, hotspot del celular, USB tethering o Bluetooth tethering. La laptop no cambia de red.
-Emparejamiento por **QR** (token de 128 bits) listo en el núcleo, el escritorio y el CLI; falta el escáner en Android.
-Pendiente: BLE, Wi-Fi Direct, Bluetooth RFCOMM, varios enlaces a la vez, reanudación, escáner QR en Android, Android en Rust.
+Emparejamiento por **QR** (token de 128 bits) listo en el núcleo, el escritorio, el CLI y Android (escáner con cámara, o pegando el código).
+Pendiente: BLE, Wi-Fi Direct, Bluetooth RFCOMM, varios enlaces a la vez, reanudación, Android en Rust.
+
+## Descargar
+Los instaladores están en [**Releases**](../../releases/latest):
+
+| Plataforma | Archivo |
+|---|---|
+| Windows | `ShareDrop_<versión>_x64-setup.exe` |
+| Ubuntu / Debian | `.deb` · Fedora / Rocky 10: `.rpm` · otras: `.AppImage` |
+| Servidores (Rocky 9) | `sharedrop-cli-linux-x86_64` (terminal, sin WebKitGTK) |
+| Android | `ShareDrop-<versión>.apk` (permite instalar de orígenes desconocidos) |
+
+**Vincular dos equipos:** abre ShareDrop en ambos; en el equipo que recibe aparece un QR. En el teléfono toca el equipo y "Escanear QR" (o pega el código si no hay cámara). Se hace una sola vez.
+
+## Publicar una versión
+Flujo `develop` → `release` → `main`. En `release` el CI genera los instaladores como artefactos para probarlos. Al pasar a `main` se publica el Release con tag `v<versión>`.
+1. Sube la versión en `desktop/app/tauri.conf.json` (si ese tag ya existe, el publicado falla a propósito).
+2. Prueba los artefactos de `release`, haz merge a `main` y el workflow Build crea el Release con todos los archivos.
+
+### Firma del APK
+Android solo instala actualizaciones si el APK va firmado siempre con la misma llave. **Guarda el keystore y sus contraseñas fuera del repo: si se pierden, los usuarios tendrán que desinstalar para actualizar.**
+```
+keytool -genkeypair -v -keystore sharedrop.jks -alias sharedrop -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 sharedrop.jks        # (en PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("sharedrop.jks")))
+```
+En GitHub → Settings → Secrets and variables → Actions, crea: `ANDROID_KEYSTORE_BASE64` (la salida de base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`sharedrop`) y `ANDROID_KEY_PASSWORD`.
+Sin esos secretos, `release` genera un APK de depuración (`-debug.apk`, solo para pruebas) y `main` se niega a publicar.
 
 ## Compilar y probar
 ```
@@ -74,6 +100,6 @@ Firewall: abrir TCP 47800 y UDP 47801 (`ufw allow 47800/tcp && ufw allow 47801/u
 
 ## Limitaciones conocidas
 - El QR usa un secreto de 128 bits y no se puede adivinar offline. El código de 6 dígitos que usan los equipos sin QR (hoy, el APK actual) sí es vulnerable a fuerza bruta offline si alguien captura el handshake: empareja en una red de confianza.
-- El escritorio no tiene escáner: si el escritorio inicia la conexión, hay que pegar el código largo que muestra el teléfono.
+- El escritorio no tiene escáner: si el escritorio inicia la conexión, hay que pegar el código largo que muestra el teléfono. Cuando el teléfono es quien recibe, todavía muestra el código de 6 dígitos (no un QR).
 - El cifrado es AES-256-GCM por trama con clave derivada del secreto emparejado (no TLS).
-- Probado: Rust↔Rust por loopback y vectores de protocolo fijos. **No probado aún con un celular real**, ni el APK contra el núcleo en Rust.
+- Probado: la lectura del token en Android con pruebas unitarias y Rust↔Rust por loopback y vectores de protocolo fijos. **No probado aún con un celular real**, ni el APK contra el núcleo en Rust.

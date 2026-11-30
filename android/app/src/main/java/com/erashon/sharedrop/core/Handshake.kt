@@ -9,8 +9,11 @@ interface PairingUi {
     fun showCode(peerName: String, code: String)
     fun hideCode()
 
-    /** Iniciador: bloquea hasta que el usuario escribe el código mostrado en el otro equipo, o null si cancela. */
-    fun askCode(peerName: String): String?
+    /**
+     * Iniciador: bloquea hasta que el usuario da el código del otro equipo, o null si cancela.
+     * Con [qr] es el token del QR (escaneado o pegado); si no, el código de 6 dígitos.
+     */
+    fun askCode(peerName: String, qr: Boolean): String?
 }
 
 class Peer(val id: String, val name: String)
@@ -33,7 +36,7 @@ object Handshake {
     /** Lado cliente (quien se conecta). */
     fun initiate(ch: Channel, store: Store, ui: PairingUi): Peer {
         val nc = Crypto.randomBytes(16)
-        ch.send(T.HELLO, json("id" to store.deviceId, "name" to store.deviceName, "nonce" to nc.hex()))
+        ch.send(T.HELLO, json("id" to store.deviceId, "name" to store.deviceName, "nonce" to nc.hex(), "qr" to true))
         val h = expect(ch.recv(), T.HELLO)
         val peer = Peer(h.getString("id"), h.getString("name"))
         val ns = h.getString("nonce").unhex()
@@ -41,11 +44,18 @@ object Handshake {
         val stored = store.secretFor(peer.id)
         val pairing = !(h.getBoolean("paired") && stored != null)
         val secret = if (pairing) {
-            val code = ui.askCode(peer.name) ?: run {
+            val qr = h.optString("pair", "pin") == "qr"
+            val code = ui.askCode(peer.name, qr) ?: run {
                 ch.send(T.ERROR, json("message" to "Emparejamiento cancelado"))
                 throw IOException("Emparejamiento cancelado")
             }
-            Crypto.pinSecret(code.trim())
+            if (qr) {
+                val token = Crypto.parsePairToken(code) ?: run {
+                    ch.send(T.ERROR, json("message" to "Código QR no válido"))
+                    throw IOException("Código QR no válido")
+                }
+                Crypto.qrSecret(token)
+            } else Crypto.pinSecret(code.trim())
         } else stored!!
 
         ch.send(T.AUTH, json("proof" to proof(secret, "C", nc, ns).hex()))

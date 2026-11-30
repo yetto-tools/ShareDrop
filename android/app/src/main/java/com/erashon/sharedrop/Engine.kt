@@ -47,7 +47,7 @@ data class Transfer(
 }
 
 /** Cadena entrante pendiente: el usuario debe escribir este código. */
-data class CodePrompt(val peerName: String)
+data class CodePrompt(val peerName: String, val qr: Boolean)
 
 class Engine(private val ctx: Context) {
     val store = Store(ctx)
@@ -106,10 +106,10 @@ class Engine(private val ctx: Context) {
     private val ui = object : PairingUi {
         override fun showCode(peerName: String, code: String) { _codeToShow.value = peerName to code }
         override fun hideCode() { _codeToShow.value = null }
-        override fun askCode(peerName: String): String? {
+        override fun askCode(peerName: String, qr: Boolean): String? {
             val f = CompletableFuture<String?>()
             codeAnswer = f
-            _codeRequest.value = CodePrompt(peerName)
+            _codeRequest.value = CodePrompt(peerName, qr)
             return try {
                 f.get(120, TimeUnit.SECONDS)
             } catch (e: Exception) {

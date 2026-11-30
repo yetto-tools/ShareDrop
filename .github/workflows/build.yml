@@ -70,14 +70,21 @@ jobs:
           workspaces: desktop
       - working-directory: desktop
         run: cargo build --release -p sharedrop-cli
+      - name: Nombrar el binario
+        run: cp desktop/target/release/sharedrop-cli desktop/target/release/sharedrop-cli-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: sharedrop-cli-linux
-          path: desktop/target/release/sharedrop-cli
+          path: desktop/target/release/sharedrop-cli-linux-x86_64
 
   android:
     name: APK Android
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -85,12 +92,38 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - working-directory: android
-        run: ./gradlew assembleDebug
+      - name: Versión y firma
+        id: sign
+        run: |
+          echo "version=$(jq -r .version desktop/app/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "::error::Falta el keystore de firma (secreto ANDROID_KEYSTORE_BASE64): el release de main necesita un APK firmado. Ver README, sección Firma del APK."
+            exit 1
+          else
+            echo "::warning::Sin keystore: se genera un APK de depuración (solo para pruebas)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compilar
+        working-directory: android
+        run: |
+          task=assembleDebug; [ "${{ steps.sign.outputs.signed }}" = "true" ] && task=assembleRelease
+          ./gradlew $task -PversionName=${{ steps.sign.outputs.version }} -PversionCode=${{ github.run_number }}
+      - name: Nombrar el APK
+        run: |
+          mkdir -p apk
+          if [ "${{ steps.sign.outputs.signed }}" = "true" ]; then
+            cp android/app/build/outputs/apk/release/*.apk "apk/ShareDrop-${{ steps.sign.outputs.version }}.apk"
+          else
+            cp android/app/build/outputs/apk/debug/*.apk "apk/ShareDrop-${{ steps.sign.outputs.version }}-debug.apk"
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: sharedrop-android-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: sharedrop-android
+          path: apk/*.apk
 
   publish:
     name: Publicar GitHub Release

@@ -1,6 +1,11 @@
 package com.erashon.sharedrop.ui
 
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.material3.Button
+import com.erashon.sharedrop.core.Crypto
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import com.erashon.sharedrop.discovery.mediumOf
@@ -165,24 +170,59 @@ fun PairingDialogs(engine: Engine) {
 
     ask?.let { p ->
         var text by remember { mutableStateOf("") }
+        val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
+            r.contents?.let { engine.answerCode(it) }
+        }
+        val needed = if (p.qr) null else 6
         AlertDialog(
             onDismissRequest = { engine.answerCode(null) },
             shape = RoundedCornerShape(14.dp),
             title = { Text("Emparejar con ${p.peerName}", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
             text = {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Escribe el código de 6 dígitos que muestra el otro equipo", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { text = it.filter(Char::isDigit).take(6) },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center, letterSpacing = 6.sp),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
+                    if (p.qr) {
+                        Text("Escanea el QR que muestra el otro equipo", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Button(
+                            onClick = {
+                                scan.launch(
+                                    ScanOptions()
+                                        .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                        .setPrompt("Apunta al QR de ShareDrop")
+                                        .setBeepEnabled(false)
+                                        .setOrientationLocked(false),
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(top = 14.dp),
+                        ) { Text("Escanear QR") }
+                        Text("o pega el código", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { text = it.take(80) },
+                            singleLine = true,
+                            placeholder = { Text("1234-abcd-…") },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    } else {
+                        Text("Escribe el código de 6 dígitos que muestra el otro equipo", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { text = it.filter(Char::isDigit).take(6) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center, letterSpacing = 6.sp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(top = 14.dp),
+                        )
+                    }
                 }
             },
-            confirmButton = { TextButton(onClick = { engine.answerCode(text) }, enabled = text.length == 6) { Text("Aceptar", fontWeight = FontWeight.SemiBold) } },
+            confirmButton = {
+                TextButton(
+                    onClick = { engine.answerCode(text) },
+                    enabled = if (needed != null) text.length == needed else Crypto.parsePairToken(text) != null,
+                ) { Text("Aceptar", fontWeight = FontWeight.SemiBold) }
+            },
             dismissButton = { TextButton(onClick = { engine.answerCode(null) }) { Text("Cancelar") } },
         )
     }

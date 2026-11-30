@@ -46,6 +46,21 @@ object Crypto {
     fun pinSecret(code: String): ByteArray =
         MessageDigest.getInstance("SHA-256").digest("sharedrop-pin:$code".toByteArray())
 
+    /** Secreto del emparejamiento por QR: SHA256("sharedrop-qr:" + token en minúsculas). */
+    fun qrSecret(token: String): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest("sharedrop-qr:$token".toByteArray())
+
+    /**
+     * Saca el token (32 dígitos hex) de lo que lea el escáner o pegue el usuario: el URI `sharedrop://pair?t=...`
+     * o el token suelto, con o sin espacios y guiones, en cualquier caja. Devuelve null si no es válido.
+     */
+    fun parsePairToken(input: String): String? {
+        val raw = input.trim()
+        val t = Regex("""[?&]t=([^&\s]+)""", RegexOption.IGNORE_CASE).find(raw)?.groupValues?.get(1) ?: raw
+        val token = t.filterNot { it.isWhitespace() || it == '-' }.lowercase()
+        return token.takeIf { it.length == 32 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+    }
+
     fun constantTimeEquals(a: ByteArray, b: ByteArray) = MessageDigest.isEqual(a, b)
 }
 
