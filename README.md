@@ -39,7 +39,7 @@ keytool -genkeypair -v -keystore sharedrop.jks -alias sharedrop -keyalg RSA -key
 base64 -w0 sharedrop.jks        # (en PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("sharedrop.jks")))
 ```
 En GitHub → Settings → Secrets and variables → Actions, crea: `ANDROID_KEYSTORE_BASE64` (la salida de base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`sharedrop`) y `ANDROID_KEY_PASSWORD`.
-Sin esos secretos, `release` genera un APK de depuración (`-debug.apk`, solo para pruebas) y `main` se niega a publicar.
+Sin esos secretos, el CI genera un APK de depuración (`ShareDrop-<versión>-debug.apk`), también en `main`: sirve para probar, pero no se podrá actualizar sobre un APK firmado después (habría que desinstalar).
 
 ## Compilar y probar
 ```

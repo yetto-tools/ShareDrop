@@ -100,11 +100,8 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "signed=true" >> "$GITHUB_OUTPUT"
-          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            echo "::error::Falta el keystore de firma (secreto ANDROID_KEYSTORE_BASE64): el release de main necesita un APK firmado. Ver README, sección Firma del APK."
-            exit 1
           else
-            echo "::warning::Sin keystore: se genera un APK de depuración (solo para pruebas)."
+            echo "::warning::Sin keystore: se genera un APK de depuración (no se puede actualizar sobre uno firmado). Ver README, Firma del APK."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Compilar
