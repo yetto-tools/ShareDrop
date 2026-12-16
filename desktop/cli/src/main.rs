@@ -113,6 +113,9 @@ O escribe este código allí: {code}"),
                     let _ = tx.send(Msg::Print(msg));
                 }
                 Event::HideCode => {}
+                Event::Clipboard { peer, text } => {
+                    let _ = tx.send(Msg::Print(format!("Portapapeles recibido de {peer} ({} caracteres)", text.chars().count())));
+                }
                 Event::AskCode { peer, qr } => {
                     if qr {
                         print!("Código largo (o enlace sharedrop://) que muestra {peer} (vacío = cancelar): ");

@@ -12,8 +12,9 @@ import { deviceStatus, hardwareLine, isPreAlpha, mediumOf, osKind, pairingLine }
  * @param {HTMLElement} deps.emptyState  Tarjeta de "Buscando dispositivos…".
  * @param {(deviceId: string) => void} deps.onSend  Se pidió enviar archivos a este dispositivo.
  * @param {(device: Device) => void} deps.onInfo    Se pidió la ficha de información del dispositivo.
+ * @param {(deviceId: string) => void} [deps.onClipboard]  Se pidió enviar el portapapeles a este dispositivo.
  */
-export function createDeviceList({ list, emptyState, onSend, onInfo }) {
+export function createDeviceList({ list, emptyState, onSend, onInfo, onClipboard = () => {} }) {
   /** @type {Device[]} */
   let devices = [];
   /** Plataforma de esta PC y sus interfaces de red: sirven para decidir etiquetas y medio. */
@@ -43,6 +44,12 @@ export function createDeviceList({ list, emptyState, onSend, onInfo }) {
       { cls: "info", attrs: { type: "button", "aria-label": `Información de ${d.name}`, "data-info": d.id } },
       svg(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 11v5.2", "M12 7.8h.01"]),
     );
+    // Portapapeles: comparte el texto copiado en esta PC con el otro equipo.
+    const clip = el(
+      "button",
+      { cls: "clip", attrs: { type: "button", title: "Enviar el portapapeles", "aria-label": `Enviar el portapapeles a ${d.name}`, "data-clip": d.id } },
+      svg(["M9 4h6v3H9z", "M9 5.5H7a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V7A1.5 1.5 0 0 0 17 5.5h-2", "M8.5 12h7M8.5 15.5h5"]),
+    );
     const send = el("button", { text: "Enviar", attrs: { tabindex: "-1" } });
     return el(
       "li",
@@ -50,6 +57,7 @@ export function createDeviceList({ list, emptyState, onSend, onInfo }) {
       el("div", { cls: `avatar ${osKind(d.platform)}` }, osIcon(d)),
       body,
       info,
+      clip,
       send,
     );
   }
@@ -104,6 +112,11 @@ export function createDeviceList({ list, emptyState, onSend, onInfo }) {
     const target = /** @type {Element} */ (e.target);
     const id = idOf(target);
     if (!id) return;
+    // El botón del portapapeles envía el texto copiado y no abre el selector de archivos.
+    if (target.closest("button.clip")) {
+      onClipboard(id);
+      return;
+    }
     // El botón "i" abre la ficha y no inicia un envío.
     if (target.closest("button.info")) {
       const d = devices.find((x) => x.id === id);
@@ -115,7 +128,7 @@ export function createDeviceList({ list, emptyState, onSend, onInfo }) {
   list.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     const target = /** @type {Element} */ (e.target);
-    if (target.closest("button.info")) return; // el botón maneja su propio Enter
+    if (target.closest("button.info, button.clip")) return; // los botones manejan su propio Enter
     const id = idOf(target);
     if (id) {
       e.preventDefault();

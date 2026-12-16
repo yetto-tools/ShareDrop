@@ -42,6 +42,8 @@ data class Transfer(
     val error: String? = null,
     /** Archivo recibido ya guardado (para abrirlo); null mientras se recibe o si es un envío. */
     val uri: String? = null,
+    /** Cuándo empezó (ms desde 1970): la interfaz lo muestra como insignia con fecha y hora. */
+    val at: Long = System.currentTimeMillis(),
 ) {
     enum class State { Active, Finished, Failed }
 }
@@ -287,7 +289,7 @@ class Engine(private val ctx: Context) {
                             if (any) current = current.copy(id = ids.incrementAndGet())
                             current = current.copy(
                                 file = name, done = 0, total = j.optLong("size", -1),
-                                uri = null, state = Transfer.State.Active,
+                                uri = null, state = Transfer.State.Active, at = System.currentTimeMillis(),
                             )
                             track(current)
                             any = true
@@ -311,6 +313,14 @@ class Engine(private val ctx: Context) {
                             )
                             track(current)
                         }
+                        T.CLIPBOARD -> {
+                            val text = JSONObject(String(f.payload)).optString("text")
+                            if (text.isEmpty() || text.length > CLIPBOARD_MAX) throw IOException("Portapapeles vacío o demasiado grande")
+                            copyToClipboard(text)
+                            ch.send(T.DONE)
+                            track(current.copy(file = CLIPBOARD_LABEL, done = text.length.toLong(), total = text.length.toLong(), state = Transfer.State.Finished))
+                            return
+                        }
                         T.DONE -> {
                             ch.send(T.DONE)
                             track(current.copy(state = Transfer.State.Finished))
@@ -332,11 +342,50 @@ class Engine(private val ctx: Context) {
         }
     }
 
+    // ---------- Portapapeles ----------
+
+    /** Comparte un texto con otro equipo: allí se copia a su portapapeles. Devuelve el id de la transferencia. */
+    fun sendClipboard(device: Device, text: String): Long {
+        val tid = ids.incrementAndGet()
+        pool.execute {
+            val base = Transfer(tid, device.name, CLIPBOARD_LABEL, 0, text.length.toLong(), false, Transfer.State.Active)
+            track(base)
+            try {
+                if (text.isBlank()) throw IOException("El portapapeles está vacío")
+                if (text.length > CLIPBOARD_MAX) throw IOException("El portapapeles es demasiado grande (máximo 1 MB de texto)")
+                val sock = Socket()
+                sock.connect(InetSocketAddress(device.address, device.port), 5000)
+                sock.tcpNoDelay = true
+                Channel(sock).use { ch ->
+                    Handshake.initiate(ch, store, ui)
+                    ch.send(T.CLIPBOARD, JSONObject().put("text", text).toString().toByteArray())
+                    val ack = ch.recv()
+                    if (ack.type != T.DONE) throw IOException(errorMessage(ack.payload) ?: "Sin confirmación")
+                }
+                track(base.copy(done = text.length.toLong(), state = Transfer.State.Finished))
+            } catch (e: Exception) {
+                track(base.copy(state = Transfer.State.Failed, error = e.message ?: e.javaClass.simpleName))
+            }
+        }
+        return tid
+    }
+
+    private fun copyToClipboard(text: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching {
+                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("ShareDrop", text))
+            }
+        }
+    }
+
     private fun errorMessage(payload: ByteArray) =
         runCatching { JSONObject(String(payload)).optString("message") }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     companion object {
         const val TCP_PORT = 47800
         const val CHUNK = 512 * 1024
+        const val CLIPBOARD_LABEL = "Portapapeles"
+        const val CLIPBOARD_MAX = 1 shl 20
     }
 }

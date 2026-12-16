@@ -257,3 +257,33 @@ fn a_failed_send_can_be_retried_once_and_the_retry_runs_again() {
 
     assert!(a.engine.retry(failed.id).is_err(), "el mismo envío no se reintenta dos veces");
 }
+
+#[test]
+fn clipboard_text_reaches_the_other_device() {
+    let a = node("clip-a");
+    let b = node("clip-b");
+
+    // Primer contacto: se empareja igual que para un archivo.
+    a.engine.send_clipboard(&device_of(&b), "hola ñandú 📋\nsegunda línea".into());
+    let code = wait_for(&b.events, |e| match e {
+        Event::ShowCode { code, .. } => Some(code.clone()),
+        _ => None,
+    });
+    wait_for(&a.events, |e| matches!(e, Event::AskCode { .. }).then_some(()));
+    a.engine.answer_code(Some(code));
+
+    let text = wait_for(&b.events, |e| match e {
+        Event::Clipboard { text, .. } => Some(text.clone()),
+        _ => None,
+    });
+    assert_eq!(text, "hola ñandú 📋\nsegunda línea");
+    let sent = outgoing_done(&a.events);
+    assert_eq!(sent.state, TransferState::Finished, "{:?}", sent.error);
+    assert_eq!(sent.file, "Portapapeles");
+    assert!(sent.at > 0);
+
+    // Un portapapeles vacío no se envía.
+    a.engine.send_clipboard(&device_of(&b), String::new());
+    let empty = outgoing_done(&a.events);
+    assert_eq!(empty.state, TransferState::Failed);
+}

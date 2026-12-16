@@ -2,7 +2,7 @@
 // Enviados) muestra como máximo las 20 más recientes.
 
 import { createTransferRow, paintTransferRow } from "./transfer-row.js";
-import { entryAsTransfer, visibleHistory, whenLabel } from "../view-models.js";
+import { entryAsTransfer, visibleHistory } from "../view-models.js";
 
 /** @typedef {import("../types.js").HistoryEntry} HistoryEntry */
 /** @typedef {import("../types.js").Transfer} Transfer */
@@ -19,9 +19,8 @@ const EMPTY_TEXT = {
  * @param {HTMLElement} deps.filter   Control segmentado "Todo / Recibidos / Enviados".
  * @param {HTMLElement} deps.empty    Texto que se muestra cuando la pestaña no tiene elementos.
  * @param {(t: Transfer) => void} deps.onOpen  Se tocó un archivo recibido que sigue en su sitio.
- * @param {() => number} [deps.now]   Reloj (inyectable para pruebas).
  */
-export function createHistoryPage({ list, filter, empty, onOpen, now = Date.now }) {
+export function createHistoryPage({ list, filter, empty, onOpen }) {
   /** @type {HistoryEntry[]} */
   let entries = [];
   /** @type {"all" | "in" | "out"} */
@@ -37,7 +36,7 @@ export function createHistoryPage({ list, filter, empty, onOpen, now = Date.now 
         const t = entryAsTransfer(e);
         byUid.set(e.uid, t);
         const li = createTransferRow(e.uid);
-        paintTransferRow(li, t, ` · ${whenLabel(e.at, now())}`);
+        paintTransferRow(li, t, e.at);
         return li;
       }),
     );

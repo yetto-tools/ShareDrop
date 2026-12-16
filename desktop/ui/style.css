@@ -197,6 +197,13 @@ button.switch[aria-checked="true"]:active i { transform: translateX(16px) scaleX
 }
 .chip .arrow { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; margin-right: 3px; vertical-align: -1px; }
 .chip.in { color: var(--recv-text); background: color-mix(in srgb, var(--recv) 18%, transparent); }
+.chip.when { margin: 0 0 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 12%, transparent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip.when[hidden] { display: none; }
+.row.device .clip {
+  flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center; color: var(--blue); background: var(--blue-tint);
+}
+.row.device .clip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .chip.fail { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
 
 /* ---------- Control segmentado (filtro de transferencias) ---------- */

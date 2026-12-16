@@ -33,6 +33,7 @@ pub mod t {
     pub const FILE_END: u8 = 9;
     pub const DONE: u8 = 10;
     pub const ERROR: u8 = 12;
+    pub const CLIPBOARD: u8 = 13;
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

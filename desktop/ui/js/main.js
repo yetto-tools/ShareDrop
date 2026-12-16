@@ -140,6 +140,14 @@ async function main() {
       if (paths) sendFiles(deviceId, paths);
     },
     onInfo: (device) => deviceInfo.show(device),
+    onClipboard: async (deviceId) => {
+      try {
+        await api.sendClipboard(deviceId);
+        toast.show("Enviando el portapapeles…");
+      } catch (e) {
+        toast.show(String(e));
+      }
+    },
   });
 
   const deviceInfo = createDeviceInfo({
@@ -156,7 +164,7 @@ async function main() {
     try {
       await api.sendFiles(deviceId, paths);
     } catch (e) {
-      transfers.upsert({ id: `local-${Date.now()}`, peer: "", file: "", done: 0, total: 0, incoming: false, state: "failed", error: String(e) });
+      transfers.upsert({ id: `local-${Date.now()}`, peer: "", file: "", done: 0, total: 0, incoming: false, state: "failed", error: String(e), at: Date.now() });
     }
   }
 
@@ -229,6 +237,9 @@ async function main() {
     api.on(EVENTS.SHOW_CODE, pairing.showCode),
     api.on(EVENTS.HIDE_CODE, pairing.hideCode),
     api.on(EVENTS.ASK_CODE, pairing.askCode),
+    api.on(EVENTS.CLIPBOARD, ({ peer, copied }) =>
+      toast.show(copied ? `Portapapeles recibido de ${peer} y copiado` : `Portapapeles de ${peer} recibido, pero no se pudo copiar`),
+    ),
     api.onDragDrop(dropZone.handle),
   ]);
 

@@ -39,6 +39,7 @@
  * @property {TransferState} state
  * @property {string|null} [error]
  * @property {string|null} [path]  Ruta final de un archivo recibido, ya guardado.
+ * @property {number} [at]       Cuándo empezó, en milisegundos desde 1970.
  */
 
 /**

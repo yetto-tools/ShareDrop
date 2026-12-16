@@ -28,7 +28,7 @@ export function createTransferList({ section, list, filter, onOpen, onRetry = ()
       section.hidden = false;
     }
     entry.transfer = t;
-    paintTransferRow(entry.li, t, "", true);
+    paintTransferRow(entry.li, t, t.at, true);
   }
 
   /** Quita la fila de una transferencia (p. ej. el envío fallido que se acaba de reintentar). @param {string | number} id */

@@ -8,6 +8,7 @@ export const EVENTS = Object.freeze({
   SHOW_CODE: "show-code",
   HIDE_CODE: "hide-code",
   ASK_CODE: "ask-code",
+  CLIPBOARD: "clipboard",
 });
 
 /**
@@ -27,6 +28,8 @@ export function createApi(tauri) {
     info: () => invoke("info"),
     /** @param {string} deviceId @param {string[]} paths */
     sendFiles: (deviceId, paths) => invoke("send_files", { deviceId, paths }),
+    /** Envía el texto del portapapeles de esta PC a un dispositivo. @param {string} deviceId */
+    sendClipboard: (deviceId) => invoke("send_clipboard", { deviceId }),
     retryTransfer: (id) => invoke("retry_transfer", { id }),
     /** @param {string|null} code */
     answerCode: (code) => invoke("answer_code", { code }),

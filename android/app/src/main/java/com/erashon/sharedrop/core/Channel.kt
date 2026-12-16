@@ -27,6 +27,7 @@ object T {
     const val FILE_END = 9
     const val DONE = 10
     const val ERROR = 12
+    const val CLIPBOARD = 13
 }
 
 class Frame(val type: Int, val payload: ByteArray)

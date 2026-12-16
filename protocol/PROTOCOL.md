@@ -12,7 +12,7 @@ La dirección del emisor del datagrama es la dirección IP del equipo. Un equipo
 - Antes de `AUTH_OK`: cuerpo = `[u8 tipo][payload]` en claro.
 - Después: cuerpo = `[u64 BE contador][AES-256-GCM(tipo ‖ payload)]` con nonce `[u32 BE prefijo][u64 BE contador]` (prefijo 1 = cliente, 2 = servidor) y tag de 16 bytes. El contador debe ser estrictamente creciente por dirección.
 
-Tipos: 1 HELLO, 2 AUTH, 3 AUTH_OK, 4 PAIR_SECRET, 5 OFFER, 6 ACCEPT, 7 FILE_START, 8 DATA, 9 FILE_END, 10 DONE, 12 ERROR.
+Tipos: 1 HELLO, 2 AUTH, 3 AUTH_OK, 4 PAIR_SECRET, 5 OFFER, 6 ACCEPT, 7 FILE_START, 8 DATA, 9 FILE_END, 10 DONE, 12 ERROR, 13 CLIPBOARD.
 Los payloads de control son JSON UTF-8; DATA es binario.
 
 ## Handshake
@@ -39,6 +39,10 @@ Con solo el cable y la depuración USB, el escritorio abre dos túneles (`adb fo
 C→S `OFFER {files:[{name,size}]}` → S→C `ACCEPT`.
 Por cada archivo: `FILE_START {name,size}`, N × `DATA` (binario, ≤ 512 KiB), `FILE_END`.
 Al final C→S `DONE`, S→C `DONE`. Cualquier fallo: `ERROR {message}`.
+
+## Portapapeles
+Tras el handshake (emparejando si hace falta), C→S `CLIPBOARD {text}` (texto UTF-8, máximo 1 MiB) y S→C `DONE`. El receptor copia el texto a su portapapeles.
+No hay `OFFER` ni archivos. Solo se envía cuando el usuario lo pide; no hay sincronización automática.
 
 ## Limitaciones conocidas
 - El modo `pin` (solo para clientes que no envían `qr: true`) es vulnerable a fuerza bruta offline por quien capture el handshake; el modo `qr` no, porque el token tiene 128 bits y no viaja por la red. Un cliente puede omitir `qr` para forzar `pin`, pero entonces el atacante solo tiene un intento en línea por cada código mostrado. La app Android ya envía `qr: true` y escanea el QR; `pin` queda para cuando el teléfono es quien muestra el código.

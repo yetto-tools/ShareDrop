@@ -186,6 +186,12 @@ class MainActivity : ComponentActivity() {
                                 target = d
                                 filePicker.launch(arrayOf("*/*"))
                             },
+                            onClipboard = { d ->
+                                // Leer el portapapeles solo se permite con la app en primer plano: justo ahora.
+                                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                                val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString().orEmpty()
+                                engine.sendClipboard(d, text)
+                            },
                             onNavigate = { screen = it },
                         )
                         Screen.History -> HistoryPage(engine, onBack = goBack)

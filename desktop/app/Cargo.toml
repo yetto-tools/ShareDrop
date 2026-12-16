@@ -8,6 +8,7 @@ description = "ShareDrop para escritorio (Windows, Linux)"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+arboard = { version = "3", default-features = false }
 dirs = "5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

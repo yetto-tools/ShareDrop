@@ -100,15 +100,28 @@ object Storage {
             val f = java.io.File(requireNotNull(uri.path))
             return SourceFile(uri, f.name, f.length())
         }
-        var name = uri.lastPathSegment ?: "archivo"
+        var name: String? = null
         var size = -1L
-        ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) }
-                c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { size = c.getLong(it) }
+        runCatching {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !c.isNull(it) }?.let { name = c.getString(it) }
+                    c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { size = c.getLong(it) }
+                }
             }
         }
-        return SourceFile(uri, name, size)
+        // Algunos proveedores no dan el nombre: se prueba con la ruta real y, como último recurso, con el último
+        // tramo del URI (que suele ser un número) más la extensión que corresponda al tipo del archivo.
+        val shown = name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty().substringAfterLast('/')
+        return SourceFile(uri, withExtension(shown, ctx.contentResolver.getType(uri)), size)
+    }
+
+    /** Si el nombre no tiene extensión (o no hay nombre), la añade según el tipo MIME: "1000012345" → "1000012345.jpg". */
+    fun withExtension(name: String, mime: String?): String {
+        val base = name.ifBlank { "archivo" }
+        if (base.substringAfterLast('.', "").isNotEmpty()) return base
+        val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) } ?: return base
+        return "$base.$ext"
     }
 
     /** Texto legible de una carpeta elegida, p. ej. "Almacenamiento interno/Documents/Fotos". */

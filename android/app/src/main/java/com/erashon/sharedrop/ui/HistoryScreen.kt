@@ -33,6 +33,7 @@ private fun HistoryEntry.asTransfer() = Transfer(
     state = if (ok) Transfer.State.Finished else Transfer.State.Failed,
     error = error,
     uri = uri,
+    at = at,
 )
 
 /** Historial: transferencias terminadas, guardadas en el teléfono. Cada pestaña muestra las 20 más recientes. */
@@ -43,7 +44,6 @@ fun HistoryPage(engine: Engine, onBack: () -> Unit) {
     var selected by remember { mutableStateOf<Transfer?>(null) }
     val filter = HistoryFilter.entries[tab]
     val shown = HistoryLogic.visible(entries, filter)
-    val now = System.currentTimeMillis()
 
     PageHeader(Screen.History, "Las últimas ${HistoryLogic.KEEP} de cada tipo", onBack = onBack)
     SegmentedControl(listOf("Todo", "Recibidos", "Enviados"), tab) { tab = it }
@@ -62,7 +62,7 @@ fun HistoryPage(engine: Engine, onBack: () -> Unit) {
         Grouped {
             shown.forEachIndexed { i, e ->
                 if (i > 0) RowDivider()
-                TransferRow(e.asTransfer(), onOpen = { selected = it }, whenText = HistoryLogic.whenLabel(e.at, now))
+                TransferRow(e.asTransfer(), onOpen = { selected = it })
             }
         }
     }

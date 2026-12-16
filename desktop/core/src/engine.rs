@@ -36,7 +36,15 @@ pub struct TransferInfo {
     pub error: Option<String>,
     /// Dónde quedó guardado un archivo recibido (solo cuando termina; `None` si el destino no es una ruta).
     pub path: Option<String>,
+    /// Cuándo empezó la transferencia, en milisegundos desde 1970 (la interfaz la muestra como insignia).
+    pub at: u64,
 }
+
+/// Nombre con el que aparece el portapapeles en las listas de transferencias.
+pub const CLIPBOARD_LABEL: &str = "Portapapeles";
+
+/// Texto máximo que se comparte de una vez (1 MiB): cabe de sobra en una trama.
+pub const CLIPBOARD_MAX: usize = 1 << 20;
 
 /// Eventos hacia la interfaz (Tauri los reenvía al frontend).
 #[derive(Clone, Debug)]
@@ -48,6 +56,8 @@ pub enum Event {
     HideCode,
     /// `qr`: se espera el token largo (escanearlo o pegarlo) y no el PIN de 6 dígitos.
     AskCode { peer: String, qr: bool },
+    /// Llegó el portapapeles de otro equipo: la aplicación debe copiarlo al del sistema.
+    Clipboard { peer: String, text: String },
 }
 
 // ---------- Almacenamiento (en Android lo implementa MediaStore) ----------
@@ -379,6 +389,7 @@ impl Engine {
             state: TransferState::Active,
             error: None,
             path: None,
+            at: crate::history::now_ms(),
         };
         self.emit_transfer(&cur);
         let mut files = files;
@@ -433,7 +444,58 @@ impl Engine {
         Ok(())
     }
 
-    fn do_send(self: &Arc<Self>, cur: &mut TransferInfo, addr: &str, files: Vec<Outgoing>) -> Result<()> {
+    /// Comparte un texto con otro equipo: allí se copia a su portapapeles. Aparece como una transferencia
+    /// más («Portapapeles») en las listas y el historial.
+    pub fn send_clipboard(self: &Arc<Self>, device: &Device, text: String) {
+        let me = self.clone();
+        let addr = format!("{}:{}", device.address, device.port);
+        let peer = device.name.clone();
+        thread::spawn(move || {
+            let mut cur = TransferInfo {
+                id: me.next_id(),
+                peer,
+                file: CLIPBOARD_LABEL.into(),
+                done: 0,
+                total: text.len() as i64,
+                incoming: false,
+                state: TransferState::Active,
+                error: None,
+                path: None,
+                at: crate::history::now_ms(),
+            };
+            me.emit_transfer(&cur);
+            match me.do_send_clipboard(&addr, &text) {
+                Ok(()) => {
+                    cur.done = text.len() as u64;
+                    cur.state = TransferState::Finished;
+                }
+                Err(e) => {
+                    cur.state = TransferState::Failed;
+                    cur.error = Some(e.to_string());
+                }
+            }
+            me.emit_transfer(&cur);
+        });
+    }
+
+    fn do_send_clipboard(self: &Arc<Self>, addr: &str, text: &str) -> Result<()> {
+        if text.is_empty() {
+            return proto("El portapapeles está vacío");
+        }
+        if text.len() > CLIPBOARD_MAX {
+            return proto("El portapapeles es demasiado grande (máximo 1 MB de texto)");
+        }
+        let mut ch = self.open_session(addr)?;
+        ch.send(t::CLIPBOARD, json!({"text": text}).to_string().as_bytes())?;
+        let ack = ch.recv()?;
+        if ack.typ != t::DONE {
+            return proto(error_message(&ack.payload).unwrap_or_else(|| "Sin confirmación".into()));
+        }
+        Ok(())
+    }
+
+    /// Conecta con otro equipo y completa el handshake (emparejándose si hace falta).
+    fn open_session(self: &Arc<Self>, addr: &str) -> Result<Channel> {
         let sa: SocketAddr = addr
             .to_socket_addrs()?
             .next()
@@ -443,6 +505,11 @@ impl Engine {
         stream.set_nodelay(true)?;
         let mut ch = Channel::new(stream)?;
         handshake::initiate(&mut ch, &self.store, &self.ui())?;
+        Ok(ch)
+    }
+
+    fn do_send(self: &Arc<Self>, cur: &mut TransferInfo, addr: &str, files: Vec<Outgoing>) -> Result<()> {
+        let mut ch = self.open_session(addr)?;
 
         let offer = json!({"files": files.iter().map(|f| json!({"name": f.name, "size": f.size})).collect::<Vec<_>>()});
         ch.send(t::OFFER, offer.to_string().as_bytes())?;
@@ -503,6 +570,7 @@ impl Engine {
             state: TransferState::Active,
             error: None,
             path: None,
+            at: crate::history::now_ms(),
         };
         let mut file: Option<Box<dyn IncomingFile>> = None;
         let result = self.do_receive(stream, &mut cur, &mut file);
@@ -558,6 +626,7 @@ impl Engine {
                     cur.done = 0;
                     cur.total = j["size"].as_i64().unwrap_or(-1);
                     cur.path = None;
+                    cur.at = crate::history::now_ms();
                     cur.state = TransferState::Active;
                     self.emit_transfer(cur);
                 }
@@ -577,6 +646,19 @@ impl Engine {
                     cur.total = cur.done as i64;
                     cur.state = TransferState::Finished;
                     self.emit_transfer(cur);
+                }
+                t::CLIPBOARD => {
+                    let j: Value = serde_json::from_slice(&f.payload).map_err(|e| Error::Protocol(e.to_string()))?;
+                    let text = j["text"].as_str().unwrap_or_default().to_string();
+                    if text.is_empty() || text.len() > CLIPBOARD_MAX {
+                        return proto("Portapapeles vacío o demasiado grande");
+                    }
+                    cur.file = CLIPBOARD_LABEL.into();
+                    cur.total = text.len() as i64;
+                    cur.done = text.len() as u64;
+                    (self.emit)(Event::Clipboard { peer: cur.peer.clone(), text });
+                    ch.send(t::DONE, &[])?;
+                    return Ok(());
                 }
                 t::DONE => {
                     ch.send(t::DONE, &[])?;

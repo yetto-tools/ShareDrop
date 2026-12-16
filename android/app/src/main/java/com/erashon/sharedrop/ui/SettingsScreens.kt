@@ -206,11 +206,12 @@ fun HomeScreen(
     devices: List<Device>,
     link: LinkState,
     onPick: (Device) -> Unit,
+    onClipboard: (Device) -> Unit,
     onNavigate: (Screen) -> Unit,
 ) {
     PageHeader(Screen.Home, engine.store.deviceName, onBack = null) { MoreMenu(onNavigate) }
     SectionHeader("Dispositivos cercanos")
-    DeviceList(devices, engine, onPick)
+    DeviceList(devices, engine, onClipboard, onPick)
 
     // Sin nadie a la vista, un aviso breve lleva directo a las opciones de conexión.
     if (devices.isEmpty()) {

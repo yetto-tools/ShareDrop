@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.erashon.sharedrop.core.HistoryLogic
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -322,7 +323,7 @@ private fun InfoButton(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun DeviceList(devices: List<Device>, engine: Engine, onPick: (Device) -> Unit) {
+fun DeviceList(devices: List<Device>, engine: Engine, onClipboard: ((Device) -> Unit)? = null, onPick: (Device) -> Unit) {
     var detail by remember { mutableStateOf<Device?>(null) }
     if (devices.isEmpty()) {
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
@@ -361,10 +362,14 @@ fun DeviceList(devices: List<Device>, engine: Engine, onPick: (Device) -> Unit) 
                         fontSize = 13.sp, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     // Debajo de "Emparejado · dirección": por qué medio se conecta y si la pareja aún es Pre-alpha.
-                    if (medium != null || preAlpha) {
+                    if (medium != null || preAlpha || onClipboard != null) {
                         Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             medium?.let { Tag(it.label, if (it.key == "usb") Orange else scheme.primary) }
                             if (preAlpha) Tag("Pre-alpha", Orange, outlined = true)
+                            // Comparte el texto copiado en este teléfono con el otro equipo.
+                            if (onClipboard != null) {
+                                Box(Modifier.clip(CircleShape).clickable { onClipboard(d) }) { Tag("Portapapeles", scheme.primary, outlined = true) }
+                            }
                         }
                     }
                 }
@@ -476,7 +481,7 @@ fun TransferSection(engine: Engine) {
 }
 
 @Composable
-fun TransferRow(t: Transfer, onOpen: ((Transfer) -> Unit)? = null, whenText: String? = null, onRetry: (() -> Unit)? = null) {
+fun TransferRow(t: Transfer, onOpen: ((Transfer) -> Unit)? = null, onRetry: (() -> Unit)? = null) {
     // Un color por dirección: lo recibido (descarga) es turquesa y lo enviado (subida) es azul.
     val dirColor = if (t.incoming) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
     val failed = t.state == Transfer.State.Failed
@@ -528,9 +533,9 @@ fun TransferRow(t: Transfer, onOpen: ((Transfer) -> Unit)? = null, whenText: Str
                     modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
                 )
             }
-            // Fecha del historial: en su propia línea, para que no se parta a mitad de "Hoy · 16:50".
-            if (whenText != null) {
-                Text(whenText, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            // Fecha y hora de la transmisión, como insignia en su propia línea.
+            Box(Modifier.padding(top = 3.dp)) {
+                Tag(HistoryLogic.whenLabel(t.at, System.currentTimeMillis()), MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (openable) Text("›", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

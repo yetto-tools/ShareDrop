@@ -154,6 +154,27 @@ fn send_files(state: State<AppState>, device_id: String, paths: Vec<String>) -> 
     Ok(())
 }
 
+/// Envía el texto del portapapeles de esta PC al otro equipo (allí se copia a su portapapeles).
+#[tauri::command]
+fn send_clipboard(state: State<AppState>, device_id: String) -> Result<(), String> {
+    let device = state
+        .devices
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|d| d.id == device_id)
+        .cloned()
+        .ok_or("El dispositivo ya no está disponible")?;
+    let text = arboard::Clipboard::new()
+        .and_then(|mut c| c.get_text())
+        .map_err(|_| "No hay texto en el portapapeles".to_string())?;
+    if text.trim().is_empty() {
+        return Err("No hay texto en el portapapeles".into());
+    }
+    state.engine.send_clipboard(&device, text);
+    Ok(())
+}
+
 #[tauri::command]
 fn retry_transfer(state: State<AppState>, id: u64) -> Result<(), String> {
     state.engine.retry(id)
@@ -342,6 +363,11 @@ fn main() {
                         }
                         Event::HideCode => handle.emit("hide-code", ()),
                         Event::AskCode { peer, qr } => handle.emit("ask-code", json!({"peer": peer, "qr": qr})),
+                        Event::Clipboard { peer, text } => {
+                            // Llega de un equipo emparejado y autenticado: se copia al portapapeles del sistema.
+                            let copied = arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).is_ok();
+                            handle.emit("clipboard", json!({"peer": peer, "copied": copied}))
+                        }
                     };
                 },
             );
@@ -369,7 +395,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![info, send_files, retry_transfer, answer_code, set_receive_dir, open_received, network_status, usb_status, history, open_settings])
+        .invoke_handler(tauri::generate_handler![info, send_files, send_clipboard, retry_transfer, answer_code, set_receive_dir, open_received, network_status, usb_status, history, open_settings])
         .run(tauri::generate_context!())
         .expect("error al iniciar ShareDrop");
 }

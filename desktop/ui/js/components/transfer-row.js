@@ -2,7 +2,7 @@
 // lista de Inicio (en curso) y el historial (terminadas), para que se vean idénticas.
 
 import { chevron, el, ICONS, svg, svgChild } from "../dom.js";
-import { directionOf, isOpenable, transferProgress, transferStatus } from "../view-models.js";
+import { directionOf, isOpenable, transferProgress, transferStatus, whenLabel } from "../view-models.js";
 
 /** @typedef {import("../types.js").Transfer} Transfer */
 
@@ -21,7 +21,7 @@ function ringSvg() {
 /** Crea una fila vacía; se rellena con [paintTransferRow]. @param {string} id */
 export function createTransferRow(id) {
   const ring = el("div", { cls: "ring" }, ringSvg(), svg(ICONS.down, { cls: "dir" }));
-  const sub = el("div", { cls: "sub" }, el("span", { cls: "chip" }), el("span", { cls: "text" }));
+  const sub = el("div", { cls: "sub" }, el("span", { cls: "chip" }), el("span", { cls: "text" }), el("span", { cls: "chip when" }));
   const body = el("div", { cls: "body" }, el("div", { cls: "title" }), sub);
   const retry = el("button", { cls: "retry", attrs: { type: "button" } }, "Reintentar");
   retry.hidden = true;
@@ -32,15 +32,16 @@ export function createTransferRow(id) {
  * Pinta (o actualiza) una fila con los datos de una transferencia.
  * @param {HTMLElement} li
  * @param {Transfer} t
- * @param {string} [suffix]  Texto que se añade al final de la línea de estado (p. ej. la fecha).
+ * @param {number} [at]  Cuándo se transmitió (ms desde 1970): se muestra como insignia con fecha y hora.
  * @param {boolean} [canRetry]  Muestra «Reintentar» en los envíos fallidos (solo en la lista en vivo).
  */
-export function paintTransferRow(li, t, suffix = "", canRetry = false) {
+export function paintTransferRow(li, t, at = t.at, canRetry = false) {
   const ring = /** @type {HTMLElement} */ (li.querySelector(".ring"));
   const title = /** @type {HTMLElement} */ (li.querySelector(".title"));
   const sub = /** @type {HTMLElement} */ (li.querySelector(".sub"));
   const chip = /** @type {HTMLElement} */ (li.querySelector(".chip"));
   const text = /** @type {HTMLElement} */ (li.querySelector(".text"));
+  const when = /** @type {HTMLElement} */ (li.querySelector(".chip.when"));
   const dir = directionOf(t);
 
   li.dataset.dir = dir.key;
@@ -52,7 +53,10 @@ export function paintTransferRow(li, t, suffix = "", canRetry = false) {
   /** @type {SVGElement} */ (ring.querySelector(".prog")).style.strokeDashoffset = String(RING_LENGTH * (1 - transferProgress(t)));
 
   const status = transferStatus(t);
-  text.textContent = status.text + suffix;
+  text.textContent = status.text;
+  // Insignia con la fecha y la hora de la transmisión.
+  when.hidden = !at;
+  when.textContent = at ? whenLabel(at, Date.now()) : "";
   sub.className = `sub${status.tone === "error" ? " err" : ""}`;
 
   // Un envío fallido que sí llegó a arrancar (id numérico del motor) se puede repetir.
